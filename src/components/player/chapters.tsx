@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { X, Repeat, Search, Share2, Play, Loader2 } from "lucide-react";
+import { X, Copy, Repeat, Search, Share2, Play, Loader2 } from "lucide-react";
 import { usePlayerStore } from "../../store/usePlayerStore";
 import { useUiStore } from "../../store/useUiStore";
 import type { VideoChapter, CaptionTrack } from "../../types/video";
@@ -15,6 +15,7 @@ import {
 } from "../../lib/chaptersPanelMemory";
 import { Select } from "../ui/Select";
 import { TextInput } from "../ui/TextInput";
+import { IconButton } from "../ui/IconButton";
 import { youtubeWatchUrl } from "../../lib/youtubeUrl";
 import { copyText } from "../../lib/clipboard";
 import { getString } from "../../lib/i18n/index";
@@ -172,6 +173,22 @@ export const Chapters: React.FC<ChaptersProps> = ({
     return () => clearTimeout(timer);
   }, [activeChapter?.startSeconds, activeTab]);
 
+  const handleCopyTranscript = async () => {
+    const text = transcriptCues.map((cue) => cue.text).join("\n");
+    const copied = await copyText(text);
+    showToast({
+      variant: copied ? "success" : "error",
+      message: getString(copied ? "transcript_copied" : "transcript_copy_failed"),
+    });
+  };
+
+  // A drag that selects transcript text ends in a click; seeking then would yank the
+  // panel to that line and make copying a passage impossible.
+  const seekToCue = (time: number) => {
+    if (window.getSelection()?.isCollapsed === false) return;
+    seekTo(time);
+  };
+
   const handleShare = async (event: React.MouseEvent, chapter: VideoChapter) => {
     event.stopPropagation();
     if (!videoId) return;
@@ -263,15 +280,25 @@ export const Chapters: React.FC<ChaptersProps> = ({
         )}
 
         {activeTab === "transcript" && transcriptCues.length > 0 && (
-          <div className="relative border-b border-chrome-white/5 px-4 py-2 shrink-0">
-            <Search size={14} className="pointer-events-none absolute start-6 top-1/2 -translate-y-1/2 text-chrome-zinc-500" />
-            <TextInput
-              value={transcriptQuery}
-              onChange={setTranscriptQuery}
-              placeholder={getString("transcript_search")}
-              aria-label={getString("transcript_search")}
-              className="w-full ps-8"
-            />
+          <div className="flex items-center gap-2 border-b border-chrome-white/5 px-4 py-2 shrink-0">
+            <div className="relative flex-1 min-w-0">
+              <Search size={14} className="pointer-events-none absolute start-2 top-1/2 -translate-y-1/2 text-chrome-zinc-500" />
+              <TextInput
+                value={transcriptQuery}
+                onChange={setTranscriptQuery}
+                placeholder={getString("transcript_search")}
+                aria-label={getString("transcript_search")}
+                className="w-full ps-8"
+              />
+            </div>
+            <IconButton
+              size="sm"
+              title={getString("transcript_copy")}
+              aria-label={getString("transcript_copy")}
+              onClick={() => void handleCopyTranscript()}
+            >
+              <Copy />
+            </IconButton>
           </div>
         )}
 
@@ -364,7 +391,7 @@ export const Chapters: React.FC<ChaptersProps> = ({
               })}
             </div>
           ) : (
-            <div className="space-y-3 px-1 pb-6">
+            <div className="space-y-3 px-1 pb-6 select-text">
               {loadingTranscript && (
                 <div className="flex flex-col items-center justify-center py-16 text-chrome-zinc-500 gap-3">
                   <Loader2 className="animate-spin text-primary" size={24} />
@@ -391,7 +418,7 @@ export const Chapters: React.FC<ChaptersProps> = ({
                   <div
                     key={`transcript-cue-${idx}`}
                     data-active={isCueActive ? "true" : "false"}
-                    onClick={() => seekTo(cue.start)}
+                    onClick={() => seekToCue(cue.start)}
                     className={`flex items-start gap-3.5 p-2 rounded-lg cursor-pointer transition-all duration-200 ${
                       isCueActive
                         ? "bg-chrome-white/10 border border-chrome-white/10 shadow-lg"
