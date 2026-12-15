@@ -7,6 +7,7 @@ import { useWindowControls } from "../../lib/useWindowControls";
 import { WindowResizeEdges } from "../ui/WindowResizeEdges";
 import { TabStrip } from "../tabs/TabStrip";
 import { useTabsEnabled } from "../../lib/tabs/tabsEnabled";
+import { TitleBarDownloadIndicator } from "../downloads/TitleBarDownloadIndicator";
 
 function cx(...classes: Array<string | false | null | undefined>) {
   return classes.filter(Boolean).join(" ");
@@ -47,8 +48,9 @@ export function TitleBar() {
           </div>
         )}
 
-        {/* Window controls */}
+        {/* Window controls, after a download button while anything downloads */}
         <div className="relative z-10 ms-auto flex h-full shrink-0 items-center">
+          <TitleBarDownloadIndicator />
           <button
             type="button"
             aria-label={getString('window_minimize')}
