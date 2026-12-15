@@ -8,6 +8,8 @@ import { useSettingsStore } from "../../store/useSettingsStore";
 import { usePlaylistModalStore } from "../../store/usePlaylistModalStore";
 import { useDownloadStore } from "../../store/useDownloadStore";
 import { useIsDownloaded } from "../../lib/useDownloads";
+import type { DownloadProgress } from "../../lib/api/downloads";
+import { useRunningDownloads } from "../downloads/TitleBarDownloadIndicator";
 import { useVideoReactions } from "../../lib/useVideoReactions";
 import { useVideoSaved } from "../../lib/useVideoSaved";
 import { formatCount } from "../../lib/utils";
@@ -16,6 +18,22 @@ import { useUiStore } from "../../store/useUiStore";
 import { getString } from "../../lib/i18n/index";
 import { youtubeWatchUrl } from "../../lib/youtubeUrl";
 import type { WatchMetadataProps } from "./types";
+
+function downloadFraction(item: DownloadProgress): number | null {
+  if (item.status === "muxing") return 1;
+  if (!item.totalBytes || item.totalBytes <= 0) return null;
+  return Math.max(0, Math.min(1, item.downloadedBytes / item.totalBytes));
+}
+
+/** What the Download button says while this video downloads. */
+function watchDownloadLabel(item: DownloadProgress): string {
+  const fraction = downloadFraction(item);
+  const percent = fraction == null ? "" : `${Math.round(fraction * 100)}%`;
+  if (item.status === "queued") return getString("download_watch_queued");
+  if (item.status === "paused") return getString("download_watch_paused", percent).trim();
+  if (item.status === "waitingForNetwork") return getString("download_waiting_network");
+  return getString("download_watch_progress", percent).trim();
+}
 
 export function WatchMetadata({
   currentVideo,
@@ -29,6 +47,8 @@ export function WatchMetadata({
   const rytdEnabled = useSettingsStore((s) => s.rytdEnabled);
   const openAddToPlaylist = usePlaylistModalStore((s) => s.openAddToPlaylist);
   const openVideoDownload = useDownloadStore((s) => s.openVideo);
+  const openDownloadActivity = useDownloadStore((s) => s.openActivity);
+  const downloading = useRunningDownloads().find((item) => item.videoId === currentVideo.id);
   const isDownloaded = useIsDownloaded(currentVideo.id);
   const isSaved = useVideoSaved(currentVideo.id);
   const reactions = useVideoReactions(currentVideo, videoData);
@@ -181,10 +201,33 @@ export function WatchMetadata({
             {isSaved ? <BookmarkCheck size={18} /> : <Bookmark size={18} />}
             {getString(isSaved ? "watch_saved" : "save")}
           </Button>
-          <Button variant="tonal" onClick={() => openVideoDownload(saveTarget)}>
-            {isDownloaded ? <Check size={18} /> : <Download size={18} />}
-            {getString(isDownloaded ? "downloaded" : "download")}
-          </Button>
+          {downloading ? (
+            <Button
+              variant="tonal"
+              onClick={() => openDownloadActivity(downloading.id)}
+              className="relative overflow-hidden"
+            >
+              <Download size={18} className={downloading.status === "downloading" ? "animate-pulse" : ""} />
+              <span className="tabular-nums">{watchDownloadLabel(downloading)}</span>
+              <span className="pointer-events-none absolute inset-x-0 bottom-0 h-[3px] bg-on-surface/10">
+                <span
+                  className={`block h-full bg-[var(--color-primary)] transition-[width] duration-200 ease-out ${
+                    downloadFraction(downloading) == null ? "w-1/3 animate-pulse" : ""
+                  }`}
+                  style={
+                    downloadFraction(downloading) == null
+                      ? undefined
+                      : { width: `${Math.round(downloadFraction(downloading)! * 100)}%` }
+                  }
+                />
+              </span>
+            </Button>
+          ) : (
+            <Button variant="tonal" onClick={() => openVideoDownload(saveTarget)}>
+              {isDownloaded ? <Check size={18} /> : <Download size={18} />}
+              {getString(isDownloaded ? "downloaded" : "download")}
+            </Button>
+          )}
         </div>
       </div>
     </div>
