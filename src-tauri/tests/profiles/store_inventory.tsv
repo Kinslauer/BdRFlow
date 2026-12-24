@@ -62,6 +62,7 @@ table	dearrow_cache	CACHE	-	Public crowd data; kept in each profile's file
 table	known_shorts	CACHE	-	Fact about a video; kept in each profile's file
 table	unplayable_videos	CACHE	-	Fact about a video; kept in each profile's file
 table	video_kind_checks	CACHE	-	Fact about a video; kept in each profile's file
+table	channel_countries	CACHE	-	Fact about a channel; kept in each profile's file
 table	music_home_sections	DEAD	-	No code reads or writes it
 table	music_home_chips	DEAD	-	No code reads or writes it
 table	settings	PROFILE	settings	Mixed table: device keys are routed to Default's file by key
@@ -122,6 +123,7 @@ setting	sync_clock_hwm	DEFAULT_ONLY	sync	Newest stamp applied; local edits are s
 setting	sync_device_id	DEAD	-	Unused constant; the id lives in sync_identity
 setting	remote_signature_fallback	DEVICE	-	Network
 setting	content_language	DEVICE	-	Language and region
+setting	foreign_videos	DEVICE	-	Language and region
 setting	download_location	DEVICE	-	Downloads
 setting	music_download_location	DEVICE	-	Downloads
 setting	download_poster_sidecar	DEVICE	-	Downloads
