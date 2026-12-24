@@ -17,6 +17,7 @@ use crate::errors::AppResult;
 use crate::flow_neuro::gates::BlockedMatchers;
 use crate::flow_neuro::scoring::{CHANNEL_SUPPRESSION_DAYS, UserBrain};
 use crate::models::video::VideoSummary;
+use crate::services::foreign_videos::ForeignFilter;
 
 const HISTORY_LOOKBACK: i64 = 400;
 const HISTORY_SEED_MAX: usize = 40;
@@ -102,7 +103,7 @@ impl Subscriptions {
 
 /// What Home leaves out: what the viewer hid (videos, channels and topics, from the brain and the
 /// feed actions), videos known to be Shorts, videos that were refused for good, and, by the
-/// viewer's choice, videos older than a limit or already seen.
+/// viewer's choice, videos older than a limit, already seen or foreign.
 pub struct Exclusions {
     videos: HashSet<String>,
     channels: HashSet<String>,
@@ -112,6 +113,8 @@ pub struct Exclusions {
     seen: HashSet<String>,
     /// The oldest a video may be and the time it is measured from, when the viewer set a limit.
     age_limit: Option<(u64, u64)>,
+    /// Recommendations foreign to the viewer, by their choice.
+    pub foreign: ForeignFilter,
     matchers: BlockedMatchers,
     spec: crate::flow_neuro::keyspec::KeySpec,
 }
@@ -131,6 +134,7 @@ impl Exclusions {
     pub fn hides(&self, card: &Card) -> bool {
         self.hides_rewatch(card)
             || self.seen.contains(card.id())
+            || self.foreign.hides(card)
             || self
                 .age_limit
                 .is_some_and(|(max_age_ms, now_ms)| !is_within(card, now_ms, max_age_ms))
@@ -222,6 +226,7 @@ impl Inputs {
                     HashSet::new()
                 },
                 age_limit: max_video_age_ms.map(|max_age_ms| (max_age_ms, now_ms)),
+                foreign: ForeignFilter::load(pool).await,
                 matchers: BlockedMatchers::new(&brain.blocked_topics, &spec),
                 spec,
             },

@@ -5,7 +5,7 @@
 
 /// Device settings defined in `src/lib/settings/schema.ts` (`SETTING_SCOPES`); a test keeps the
 /// two lists equal.
-pub const SCHEMA_DEVICE_KEYS: [&str; 67] = [
+pub const SCHEMA_DEVICE_KEYS: [&str; 68] = [
     "allow_volume_boost",
     "player_volume",
     "player_volume_boost",
@@ -18,6 +18,7 @@ pub const SCHEMA_DEVICE_KEYS: [&str; 67] = [
     "frame_step_buttons_enabled",
     "show_region_picker_in_explore",
     "trending_region",
+    "foreign_videos",
     "app_language",
     "content_language",
     "default_quality_wifi",

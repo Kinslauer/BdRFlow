@@ -20,6 +20,7 @@ use crate::security::validation::{
     validate_browse_id, validate_channel_id, validate_page_token, validate_playlist_id,
     validate_search_query, validate_video_id,
 };
+use crate::services::foreign_videos::ForeignFilter;
 use crate::services::recommendation_service::RecommendationService;
 use crate::services::subscription_feed::{self, SubscriptionRssFeed};
 use crate::services::youtube_service::YoutubeService;
@@ -353,14 +354,19 @@ pub async fn get_related_videos(
     video_id: String,
     youtube_service: State<'_, YoutubeService>,
     recommendation_service: State<'_, RecommendationService>,
+    pool: State<'_, sqlx::SqlitePool>,
 ) -> Result<RelatedPage, ErrorResponse> {
     validate_video_id(&video_id).map_err(ErrorResponse::from)?;
 
-    let related = youtube_service
+    let mut related = youtube_service
         .get_related_videos(&video_id)
         .await
         .map_err(ErrorResponse::from)?;
     recommendation_service.note_related(&video_id, &related.items);
+    related.items = ForeignFilter::load(&pool)
+        .await
+        .keep_home(&youtube_service, &pool, related.items)
+        .await;
     Ok(related)
 }
 
@@ -421,11 +427,17 @@ pub async fn get_paid_promotion(
 pub async fn get_more_related_videos(
     continuation: String,
     youtube_service: State<'_, YoutubeService>,
+    pool: State<'_, sqlx::SqlitePool>,
 ) -> Result<RelatedPage, ErrorResponse> {
-    youtube_service
+    let mut related = youtube_service
         .get_more_related_videos(&continuation)
         .await
-        .map_err(ErrorResponse::from)
+        .map_err(ErrorResponse::from)?;
+    related.items = ForeignFilter::load(&pool)
+        .await
+        .keep_home(&youtube_service, &pool, related.items)
+        .await;
+    Ok(related)
 }
 
 /// The User-Agent `info`'s links are fetched with. Extraction appends the winning client's to

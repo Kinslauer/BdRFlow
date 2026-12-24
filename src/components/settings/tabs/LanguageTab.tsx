@@ -15,6 +15,7 @@ export function LanguageTab() {
   const [appLanguage, setAppLanguage] = useAppLanguage();
   const [regionPicker, setRegionPicker] = useBoolPref(SETTINGS.SHOW_REGION_PICKER_IN_EXPLORE, true);
   const [trendingRegion, setTrendingRegion] = usePreference(SETTINGS.TRENDING_REGION, 'US');
+  const [foreignVideos, setForeignVideos] = usePreference(SETTINGS.FOREIGN_VIDEOS, 'country');
   const [contentLanguage, setContentLanguage] = usePreference(SETTINGS.CONTENT_LANGUAGE, '');
   const [originalTitles, setOriginalTitles] = useBoolPref(SETTINGS.ORIGINAL_TITLES, false);
 
@@ -32,6 +33,13 @@ export function LanguageTab() {
             onChange={setContentLanguage}
             options={[{ value: '', label: getString('settings_content_language_default') }, ...CONTENT_LANGUAGE_OPTIONS]}
           />
+        </SettingItem>
+        <SettingItem title={getString('settings_foreign_videos')} description={getString('settings_foreign_videos_desc')}>
+          <Select value={foreignVideos} onChange={setForeignVideos} options={[
+            { value: 'country', label: getString('settings_foreign_videos_country') },
+            { value: 'language', label: getString('settings_foreign_videos_language') },
+            { value: 'show', label: getString('settings_foreign_videos_show') },
+          ]} />
         </SettingItem>
         <SettingItem title={getString('settings_original_titles')} description={getString('settings_original_titles_desc')}><ToggleSwitch checked={originalTitles} onChange={setOriginalTitles} /></SettingItem>
       </SettingsGroup>

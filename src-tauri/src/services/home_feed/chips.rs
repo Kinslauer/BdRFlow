@@ -298,6 +298,7 @@ impl HomeFeedService {
                     .into_iter()
                     .filter(|card| card.is_valid() && !disliked.contains(card.id()))
                     .filter(|card| !inputs.exclusions.hides_rewatch(card))
+                    .filter(|card| !inputs.exclusions.foreign.hides(card))
                     .map(|card| card.video);
                 let mix = mix_of(seed.video.clone(), next, MIX_LENGTH);
                 (mix.videos.len() >= MIX_MIN_VIDEOS).then_some(mix)
@@ -311,13 +312,15 @@ impl HomeFeedService {
         let rec = app.state::<RecommendationService>();
         let pool = app.state::<SqlitePool>();
         let known = known(&rec, &pool, now).await?;
-        match chip {
+        let videos = match chip {
             Chip::Mixes | Chip::Watched => None,
             Chip::Live => self.live_videos(&yt, &rec, &known, now).await,
             Chip::Interest(interest) => interest_videos(&yt, &rec, &known, interest, now).await,
             Chip::NewToYou => self.new_to_you_videos(&yt, &rec, &pool, &known, now).await,
             Chip::RecentlyUploaded => self.recent_videos(&yt, &rec, &known, now).await,
-        }
+        }?;
+        let foreign = &known.inputs.exclusions.foreign;
+        Some(foreign.keep_home(&yt, &pool, videos).await)
     }
 
     async fn live_videos(

@@ -256,6 +256,8 @@ impl HomeFeedService {
             .await;
         }
 
+        let foreign = &inputs.exclusions.foreign;
+        attempt.page.cards = foreign.keep_home(&yt, &pool, attempt.page.cards).await;
         let outcome = outcome_of(&attempt, last);
         if outcome == Outcome::Appended {
             let appended = self
