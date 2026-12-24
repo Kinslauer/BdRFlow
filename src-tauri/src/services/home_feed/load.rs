@@ -180,6 +180,7 @@ impl HomeFeedService {
             feed.max_video_age_ms = inputs.max_video_age_ms;
             feed.hides_seen = inputs.hides_seen_videos;
             feed.subscriptions_kept_off = !inputs.subscriptions_on_home;
+            feed.foreign = inputs.exclusions.foreign.choice().clone();
         }
         let ((searches, searches_failed), (related_seeds, related)) = tokio::join!(
             self.search_all(&yt, &wave1, now),
@@ -220,7 +221,9 @@ impl HomeFeedService {
             .iter()
             .map(|c| c.id().to_string())
             .collect();
-        let mix = lanes::assemble(&lanes, &on_screen, followed.len(), brain.total_interactions);
+        let mut mix = lanes::assemble(&lanes, &on_screen, followed.len(), brain.total_interactions);
+        let foreign = &inputs.exclusions.foreign;
+        mix.cards = foreign.keep_home(&yt, &pool, mix.cards).await;
         if mix.cards.is_empty() {
             // Nothing to show because no search could be reached is a failure, not an empty feed.
             let error = nothing_reached.then_some(NETWORK_FAILED);
@@ -456,12 +459,13 @@ impl HomeFeedService {
         let current = || self.generation() == generation;
         self.drop_late_shorts(app, &yt, &pool, &mut after, &followed)
             .await;
+        self.drop_late_foreign(app, &yt, &pool, &after).await;
         if current() {
             self.saved_interest(app, &yt, &rec, &pool, &after, &followed)
                 .await;
         }
         if current() {
-            self.wave2(app, &yt, &rec, &after, &followed).await;
+            self.wave2(app, &yt, &rec, &pool, &after, &followed).await;
         }
         if current() {
             self.subscription_top_up(app, &yt, &rec, &pool, &after, &followed)
@@ -543,6 +547,8 @@ impl HomeFeedService {
             .into_iter()
             .take(SAVED_RELATED_SLOTS)
             .collect();
+        let foreign = &after.inputs.exclusions.foreign;
+        let enriched = foreign.keep_home(yt, pool, enriched).await;
         if enriched.is_empty() {
             return;
         }
@@ -566,6 +572,7 @@ impl HomeFeedService {
         app: &AppHandle,
         yt: &YoutubeService,
         rec: &RecommendationService,
+        pool: &SqlitePool,
         after: &AfterPaint,
         followed: &HashSet<String>,
     ) {
@@ -618,6 +625,8 @@ impl HomeFeedService {
         )
         .await;
         let picks: Vec<Card> = ranked.into_iter().take(WAVE2_LIMIT).collect();
+        let foreign = &after.inputs.exclusions.foreign;
+        let picks = foreign.keep_home(yt, pool, picks).await;
         let query_of = queries_by_id(&searches);
         let origins = picks
             .iter()
@@ -678,6 +687,39 @@ impl HomeFeedService {
             let _ = cache::save_last_feed(pool, &cards, &origins, loaded_at).await;
         }
         after.inputs.exclusions.add_shorts(shorts);
+    }
+
+    /// The first page waits only so long for its channels' countries. What turns out foreign after
+    /// that leaves the feed below the viewport, so nothing moves under the viewer.
+    async fn drop_late_foreign(
+        &self,
+        app: &AppHandle,
+        yt: &YoutubeService,
+        pool: &SqlitePool,
+        after: &AfterPaint,
+    ) {
+        let cards = self.snapshot().cards;
+        let mut foreign: HashSet<String> = cards.iter().map(|c| c.id().to_string()).collect();
+        for card in after
+            .inputs
+            .exclusions
+            .foreign
+            .keep_home(yt, pool, cards)
+            .await
+        {
+            foreign.remove(card.id());
+        }
+        if foreign.is_empty() {
+            return;
+        }
+        self.update(app, after.generation, |feed| {
+            let below = feed.last_visible.max(LATE_MIN_INDEX);
+            let mut index = 0;
+            feed.snapshot.cards.retain(|card| {
+                index += 1;
+                index <= below + 1 || !foreign.contains(card.id())
+            });
+        });
     }
 
     async fn subscription_top_up(
@@ -879,6 +921,8 @@ impl HomeFeedService {
                 .take(room)
                 .collect()
         };
+        let foreign = &after.inputs.exclusions.foreign;
+        let late = foreign.keep_home(yt, pool, late).await;
         self.merge_late(
             app,
             after.generation,

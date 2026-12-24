@@ -84,6 +84,10 @@ impl YoutubeService {
         self.extractor.get_channel_about(token).await
     }
 
+    pub async fn get_channel_country(&self, channel_id: &str) -> AppResult<Option<String>> {
+        self.extractor.get_channel_country(channel_id).await
+    }
+
     pub async fn get_channel_details(&self, channel_id: &str) -> AppResult<ChannelDetails> {
         self.extractor.get_channel_details(channel_id).await
     }

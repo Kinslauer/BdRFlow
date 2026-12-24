@@ -12,6 +12,7 @@ use crate::models::channel::ChannelItem;
 use crate::models::search::SearchVideosRequest;
 use crate::models::shorts::{ShortItem, ShortsFeed};
 use crate::models::video::VideoSummary;
+use crate::services::foreign_videos::ForeignFilter;
 use crate::services::recommendation_service::{DiscoverySurface, RecommendationService};
 use crate::services::youtube_service::YoutubeService;
 
@@ -408,6 +409,8 @@ impl ShortsService {
             candidates.extend(gather_fast_discovery_fallback(yt).await);
         }
 
+        let foreign = ForeignFilter::load(&rec.pool).await;
+        candidates.retain(|video| !foreign.hides(video));
         let candidates = self.dedup_unseen(candidates);
         tracing::info!("[shorts] candidates after dedup: {}", candidates.len());
         if candidates.is_empty() {
@@ -425,6 +428,7 @@ impl ShortsService {
         let ranked = rec
             .rank_shorts_candidates(candidates, subs_set, &like_counts)
             .await?;
+        let ranked = foreign.keep_home(yt, &rec.pool, ranked).await;
         tracing::info!("[shorts] ranked: {}", ranked.len());
         if ranked.is_empty() {
             return Ok((Vec::new(), continuation));

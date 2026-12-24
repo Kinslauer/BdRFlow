@@ -206,6 +206,23 @@ impl InnertubeClient {
         Ok(parse_tab(&self.channel_browse(english).await?, channel_id))
     }
 
+    /// The country a channel names on its About panel, in English whatever the content language;
+    /// `None` when it names none.
+    pub async fn get_channel_country(&self, channel_id: &str) -> AppResult<Option<String>> {
+        let Some(token) = self.get_channel_details(channel_id).await?.about_token else {
+            return Ok(None);
+        };
+        let visitor = self.fetch_visitor_data().await;
+        let mut body = json!({ "continuation": token });
+        body["context"] = clients::WEB.context_in(
+            visitor.as_deref(),
+            Some(&locale::content_country()),
+            SEARCH_FALLBACK_LANGUAGE,
+        );
+        let page = self.channel_browse(body).await?;
+        Ok(parse_about(&page).and_then(|about| about.country_text))
+    }
+
     /// The About panel behind [`ChannelDetails::about_token`].
     pub async fn get_channel_about(&self, token: &str) -> AppResult<ChannelAbout> {
         let page = self

@@ -35,6 +35,8 @@ use card::Card;
 use origin::{Origin, OriginKind};
 use sources::{RelatedLists, SearchPages};
 
+use crate::services::foreign_videos::{ForeignChoice, ForeignFilter};
+
 /// Keeps a fetched subscription feed in the store Home reads; `published` holds each video's RSS
 /// publish time in seconds.
 pub async fn remember_subscription_feed(
@@ -179,6 +181,8 @@ struct Feed {
     max_video_age_ms: Option<u64>,
     /// Whether this feed was built leaving out videos already seen.
     hides_seen: bool,
+    /// What this feed was built leaving out as foreign.
+    foreign: ForeignChoice,
     /// Whether this feed was built keeping followed channels off Home.
     subscriptions_kept_off: bool,
     subs_backlog: Vec<Card>,
@@ -295,7 +299,8 @@ impl HomeFeedService {
     /// is known by now to be a Short or to never play. A changed video age limit drops what is now
     /// too old at once and builds the feed anew, and so does turning on "Hide videos you've already
     /// seen", which also never paints the last feed: it was all seen. Turning "Subscriptions on
-    /// Home" off drops the followed channels' cards at once and builds anew too.
+    /// Home" off drops the followed channels' cards at once and builds anew too, and so does a change
+    /// to what counts as foreign.
     pub async fn open(&self, app: &AppHandle) -> HomeSnapshot {
         let now = now_ms();
         let pool = app.state::<sqlx::SqlitePool>();
@@ -310,6 +315,7 @@ impl HomeFeedService {
         } else {
             HashSet::new()
         };
+        let foreign = ForeignFilter::load(&pool).await;
         let shorts = crate::db::known_shorts::all(&pool)
             .await
             .unwrap_or_default();
@@ -324,12 +330,14 @@ impl HomeFeedService {
                 && !shorts.contains(card.id())
                 && !unplayable.contains(card.id())
                 && !kept_off_home.contains(card.channel_id())
+                && !foreign.hides(card)
         };
         let choices_changed = {
             let feed = self.inner.feed.lock().unwrap();
             feed.max_video_age_ms != max_video_age_ms
                 || feed.hides_seen != hides_seen
                 || feed.subscriptions_kept_off != subscriptions_kept_off
+                || feed.foreign != *foreign.choice()
         };
         if choices_changed {
             self.inner.chip_results.lock().unwrap().clear();
